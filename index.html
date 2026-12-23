@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>大氣折射與夕陽位置模擬實驗室</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+    }
+    body {
+      background-color: #020617;
+      color: #f8fafc;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+    /* Custom Range Slider Styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #1e293b;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0f172a;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+    }
+    /* Sun slider accent */
+    input[type="range"].sun-slider::-webkit-slider-thumb {
+      background: #f59e0b;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.8);
+    }
+    input[type="range"].sun-slider::-moz-range-thumb {
+      background: #f59e0b;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.8);
+    }
+    /* Custom scrollbar for control panel */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    canvas {
+      touch-action: none;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-slate-900/90 backdrop-blur border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20">
+        <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>
+          <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">大氣折射與夕陽位置模擬實驗室</h1>
+        <p class="text-[11px] sm:text-xs text-slate-400">高中物理互動教學模擬 • 司乃耳定律 (n<sub>1</sub> sinθ<sub>1</sub> = n<sub>2</sub> sinθ<sub>2</sub>)</p>
+      </div>
+    </div>
+    <div class="text-[11px] bg-slate-800/80 border border-slate-700/80 text-sky-300 px-3 py-1 rounded-full flex items-center gap-1.5">
+      <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+      可直接在畫面上拖曳「實際太陽」
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- Canvas Container -->
+    <div id="canvasWrapper" class="relative flex-1 min-h-[440px] sm:min-h-[540px] lg:min-h-[calc(100vh-64px)] bg-[#020617] overflow-hidden">
+      <canvas id="simCanvas"></canvas>
+
+      <!-- Floating Educational Note -->
+      <div class="absolute bottom-3 left-3 right-3 sm:right-auto max-w-md pointer-events-none">
+        <div class="bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-xl px-3 py-2 text-[11px] text-slate-300 leading-relaxed shadow-xl">
+          <span class="text-amber-400 font-semibold">註：</span>為方便觀察物理原理，地球曲率、大氣層厚度與折射角度皆已誇張放大（真實日落時的大氣折射偏折角約 <span class="text-white font-medium">0.5°</span>，約等於一顆太陽的視直徑）。
+        </div>
+      </div>
+
+      <!-- Status Pill Overlay (Top Left of Canvas) -->
+      <div id="canvasStatusBadge" class="absolute top-3 left-3 pointer-events-none">
+        <!-- Dynamically updated -->
+      </div>
+    </div>
+
+    <!-- Control Panel -->
+    <aside class="w-full lg:w-96 bg-slate-900/95 border-t lg:border-t-0 lg:border-l border-slate-800 p-4 sm:p-5 flex flex-col gap-5 overflow-y-auto custom-scroll lg:max-h-[calc(100vh-64px)]">
+
+      <!-- Real-time Data Readout Card -->
+      <section class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 shadow-inner">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">即時觀測數據</h2>
+          <span id="readoutModeTag" class="text-[11px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-medium">多層介質</span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 text-center mb-3">
+          <div class="bg-slate-900/90 border border-slate-800/80 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400 mb-1">實際太陽仰角</div>
+            <div id="readoutRealAngle" class="text-lg font-bold text-amber-400">-4.0°</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800/80 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400 mb-1">看到的仰角</div>
+            <div id="readoutApparentAngle" class="text-lg font-bold text-sky-300">+6.5°</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800/80 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400 mb-1">抬高角度 Δθ</div>
+            <div id="readoutDeltaAngle" class="text-lg font-bold text-emerald-400">+10.5°</div>
+          </div>
+        </div>
+
+        <div id="readoutStatusMessage" class="text-xs rounded-xl px-3 py-2 font-medium text-center border">
+          <!-- Dynamically updated -->
+        </div>
+      </section>
+
+      <!-- Mode Switcher -->
+      <section>
+        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">1. 大氣層模型切換</label>
+        <div class="grid grid-cols-3 gap-1.5 bg-slate-950 p-1.5 rounded-xl border border-slate-800" id="modeSwitcher">
+          <button type="button" data-mode="none" class="mode-btn py-2 px-1 rounded-lg text-xs font-medium transition-all duration-150">
+            沒有大氣層
+          </button>
+          <button type="button" data-mode="single" class="mode-btn py-2 px-1 rounded-lg text-xs font-medium transition-all duration-150">
+            單一介質
+          </button>
+          <button type="button" data-mode="multi" class="mode-btn py-2 px-1 rounded-lg text-xs font-medium transition-all duration-150">
+            多層介質
+          </button>
+        </div>
+        <p id="modeDescription" class="text-[11px] text-slate-400 mt-2 leading-relaxed">
+          <!-- Dynamically updated -->
+        </p>
+      </section>
+
+      <!-- Layer Count Slider (Only active in Mode 3) -->
+      <section id="layerControlSection" class="transition-opacity duration-200">
+        <div class="flex items-center justify-between mb-1.5">
+          <label for="layerSlider" class="text-xs font-semibold text-slate-300">大氣分層數（由外到內密度遞增）</label>
+          <span id="layerValue" class="text-xs font-bold text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded">4 層</span>
+        </div>
+        <input type="range" id="layerSlider" min="2" max="5" step="1" value="4" class="w-full">
+        <div class="flex justify-between text-[10px] text-slate-500 mt-1 px-0.5">
+          <span>2層</span>
+          <span>3層</span>
+          <span>4層</span>
+          <span>5層</span>
+        </div>
+        <!-- Mini legend of refractive indices -->
+        <div id="layerIndicesLegend" class="mt-2.5 flex flex-wrap gap-1.5">
+          <!-- Dynamically populated -->
+        </div>
+      </section>
+
+      <!-- Sun Altitude Slider -->
+      <section>
+        <div class="flex items-center justify-between mb-1.5">
+          <label for="sunSlider" class="text-xs font-semibold text-slate-300">2. 實際太陽仰角（相對地平線）</label>
+          <span id="sunValue" class="text-xs font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">-4.0°</span>
+        </div>
+        <input type="range" id="sunSlider" min="-15" max="15" step="0.2" value="-4" class="w-full sun-slider">
+        <div class="flex justify-between text-[10px] text-slate-500 mt-1 px-0.5">
+          <span>-15° (深地平線下)</span>
+          <span>0°</span>
+          <span>+15° (高空)</span>
+        </div>
+        <!-- Preset Buttons -->
+        <div class="grid grid-cols-3 gap-2 mt-2.5">
+          <button type="button" onclick="setSunAngle(10)" class="py-1.5 px-2 text-[11px] font-medium rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+            高空 (+10°)
+          </button>
+          <button type="button" onclick="setSunAngle(0)" class="py-1.5 px-2 text-[11px] font-medium rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+            剛好日落 (0°)
+          </button>
+          <button type="button" onclick="setSunAngle(-4)" class="py-1.5 px-2 text-[11px] font-medium rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 transition">
+            已下山 (-4°)
+          </button>
+        </div>
+      </section>
+
+      <!-- Refraction Strength Slider -->
+      <section id="refractionSection" class="transition-opacity duration-200">
+        <div class="flex items-center justify-between mb-1.5">
+          <label for="refractionSlider" class="text-xs font-semibold text-slate-300">3. 大氣最大折射率 n<sub>max</sub>（誇張放大）</label>
+          <span id="refractionValue" class="text-xs font-bold text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded">1.25</span>
+        </div>
+        <input type="range" id="refractionSlider" min="1.05" max="1.35" step="0.01" value="1.25" class="w-full">
+        <div class="flex justify-between text-[10px] text-slate-500 mt-1 px-0.5">
+          <span>弱折射 (1.05)</span>
+          <span>預設 (1.25)</span>
+          <span>強折射 (1.35)</span>
+        </div>
+      </section>
+
+      <!-- Display Options -->
+      <section class="bg-slate-950/60 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">輔助圖層顯示</h3>
+
+        <label class="flex items-center gap-2.5 cursor-pointer select-none text-xs text-slate-200">
+          <input type="checkbox" id="chkHorizon" checked class="w-4 h-4 rounded accent-sky-500 cursor-pointer">
+          <span>顯示地平線（地球切線基準）</span>
+        </label>
+
+        <label class="flex items-center gap-2.5 cursor-pointer select-none text-xs text-slate-200">
+          <input type="checkbox" id="chkVirtual" checked class="w-4 h-4 rounded accent-amber-500 cursor-pointer">
+          <span>顯示眼睛逆推虛線與太陽虛像</span>
+        </label>
+
+        <label class="flex items-center gap-2.5 cursor-pointer select-none text-xs text-slate-200">
+          <input type="checkbox" id="chkNormals" checked class="w-4 h-4 rounded accent-emerald-500 cursor-pointer">
+          <span>顯示界面法線（對應司乃耳定律）</span>
+        </label>
+      </section>
+
+      <!-- Physics Explanation Footer -->
+      <section class="text-[11px] text-slate-400 leading-relaxed border-t border-slate-800 pt-3">
+        <strong class="text-slate-200">核心觀念：</strong>
+        地球大氣層越靠近地面空氣越稠密、折射率越高。太陽光從太空進入大氣層時，會不斷<strong>向法線偏折</strong>（向下彎曲）後進入眼睛。但大腦習慣假設「光是直線傳播的」，因此會沿著光線最後進入眼睛的切線方向逆推回去，導致我們看到的太陽位置（虛像）比實際位置更高！
+      </section>
+
+    </aside>
+  </main>
+
+  <script>
+    // =========================================================================
+    //  State & Configuration
+    // =========================================================================
+    const state = {
+      mode: 'multi',        // 'none' | 'single' | 'multi'
+      layers: 4,            // 2 to 5 (used in 'multi' mode)
+      realSunAngleDeg: -4,  // -15 to +15 relative to horizon
+      maxN: 1.25,           // Maximum refractive index at ground (exaggerated)
+      showHorizon: true,
+      showVirtual: true,
+      showNormals: true,
+      isDraggingSun: false
+    };
+
+    // Scene geometry constants (normalized coordinates relative to Earth center)
+    const R_EARTH = 1.0;          // Earth radius
+    const ATM_THICKNESS = 0.62;   // Thicker atmosphere so 2~5 layers & refraction kinks are very clear
+    const OBSERVER_HEIGHT = 0.02; // Stick figure eye height above surface
+
+    // Canvas & Viewport state
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    const canvasWrapper = document.getElementById('canvasWrapper');
+
+    const view = {
+      width: 800,
+      height: 560,
+      dpr: 1,
+      scale: 260,
+      earthCenterX: 160,
+      earthCenterY: 580,
+      eyeX: 160,
+      eyeY: 315,
+      sunDist: 1.7,
+      lastRealSunPos: { x: 600, y: 350 }
+    };
+
+    // Pre-generated background starfield (normalized 0..1 coordinates)
+    const stars = Array.from({ length: 85 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 0.6 + Math.random() * 1.3,
+      alpha: 0.25 + Math.random() * 0.65
+    }));
+
+    // =========================================================================
+    //  Coordinate Conversions
+    // =========================================================================
+    function updateViewGeometry() {
+      const rect = canvasWrapper.getBoundingClientRect();
+      view.width = Math.max(300, rect.width);
+      view.height = Math.max(360, rect.height);
+      view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = Math.round(view.width * view.dpr);
+      canvas.height = Math.round(view.height * view.dpr);
+      ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+
+      // Smaller Earth radius + thicker atmosphere for clearer multi-layer ray bending
+      view.scale = Math.min(view.width * 0.24, view.height * 0.36);
+      view.scale = Math.max(115, Math.min(235, view.scale));
+
+      // Place observer slightly lower to leave generous headroom for the Virtual Sun
+      view.eyeX = Math.max(76, view.width * 0.18);
+      view.eyeY = view.height * 0.64;
+
+      view.earthCenterX = view.eyeX;
+      view.earthCenterY = view.eyeY + (R_EARTH + OBSERVER_HEIGHT) * view.scale;
+
+      // Distance from observer eye to Sun (guaranteed outside the thicker atmosphere)
+      const rightPadding = view.width < 520 ? 85 : 135;
+      const availableRight = Math.max(200, view.width - view.eyeX - rightPadding);
+      view.sunDist = Math.max(R_EARTH + ATM_THICKNESS + 0.35, availableRight / view.scale);
+    }
+
+    function worldToCanvas(wx, wy) {
+      return {
+        x: view.earthCenterX + wx * view.scale,
+        y: view.earthCenterY - wy * view.scale
+      };
+    }
+
+    // =========================================================================
+    //  Atmosphere Model & Exact Snell's Law Ray Tracer
+    // =========================================================================
+    /**
+     * Builds concentric atmospheric shells from innermost (ground) to outermost (space boundary).
+     * Each shell has { rInner, rOuter, n }.
+     */
+    function buildAtmosphereShells() {
+      if (state.mode === 'none') {
+        return [];
+      }
+      if (state.mode === 'single') {
+        return [{
+          rInner: R_EARTH,
+          rOuter: R_EARTH + ATM_THICKNESS,
+          n: state.maxN
+        }];
+      }
+      // Multi-layer mode (2..5 layers), refractive index increases linearly toward ground
+      const count = state.layers;
+      const shells = [];
+      for (let i = 0; i < count; i++) {
+        const rInner = R_EARTH + ATM_THICKNESS * (i / count);
+        const rOuter = R_EARTH + ATM_THICKNESS * ((i + 1) / count);
+        const n = 1.0 + (state.maxN - 1.0) * ((count - i) / count);
+        shells.push({ rInner, rOuter, n });
+      }
+      return shells;
+    }
+
+    /**
+     * Traces a ray backward from the observer's eye at elevation angle `alphaRad`
+     * (relative to horizontal horizon) out through the atmospheric shells into space.
+     * Uses exact vector Snell's law at every concentric shell boundary.
+     */
+    function traceRayFromObserver(alphaRad, shells) {
+      let px = 0;
+      let py = R_EARTH + OBSERVER_HEIGHT;
+      let dx = Math.cos(alphaRad);
+      let dy = Math.sin(alphaRad);
+
+      const points = [{ x: px, y: py }];
+      const normals = [];
+
+      // Check if ray intersects Earth's surface before leaving
+      const pDotD = px * dx + py * dy;
+      if (pDotD < 0) {
+        const cEarth = (px * px + py * py) - R_EARTH * R_EARTH;
+        const discEarth = pDotD * pDotD - cEarth;
+        if (discEarth >= 0) {
+          return {
+            blockedByEarth: true,
+            points,
+            normals,
+            exitDir: { x: dx, y: dy },
+            exitAngleRad: Math.atan2(dy, dx)
+          };
+        }
+      }
+
+      // Propagate outward through each atmospheric shell
+      for (let i = 0; i < shells.length; i++) {
+        const shell = shells[i];
+        const R = shell.rOuter;
+
+        // Intersect ray P + t*D with circle of radius R
+        const b = px * dx + py * dy;
+        const c = (px * px + py * py) - R * R;
+        const disc = b * b - c;
+        if (disc < 0) {
+          return { blockedByEarth: true, points, normals, exitDir: { x: dx, y: dy }, exitAngleRad: Math.atan2(dy, dx) };
+        }
+        const t = -b + Math.sqrt(disc);
+        px += t * dx;
+        py += t * dy;
+        points.push({ x: px, y: py });
+
+        // Outward unit normal at intersection point
+        const len = Math.hypot(px, py);
+        const nx = px / len;
+        const ny = py / len;
+        normals.push({ x: px, y: py, nx, ny });
+
+        // Snell's law from current shell n1 to outer medium n2
+        const n1 = shell.n;
+        const n2 = (i < shells.length - 1) ? shells[i + 1].n : 1.0;
+        const ratio = n1 / n2;
+
+        const cosTheta1 = dx * nx + dy * ny;
+        const sin2Theta1 = Math.max(0, 1 - cosTheta1 * cosTheta1);
+        const sin2Theta2 = ratio * ratio * sin2Theta1;
+
+        // Guard against Total Internal Reflection
+        if (sin2Theta2 >= 0.9999) {
+          return { blockedByEarth: true, points, normals, exitDir: { x: dx, y: dy }, exitAngleRad: Math.atan2(dy, dx) };
+        }
+
+        const cosTheta2 = Math.sqrt(1 - sin2Theta2);
+        const factor = cosTheta2 - ratio * cosTheta1;
+        dx = ratio * dx + factor * nx;
+        dy = ratio * dy + factor * ny;
+
+        // Normalize direction
+        const dLen = Math.hypot(dx, dy);
+        dx /= dLen;
+        dy /= dLen;
+      }
+
+      // Extend straight into space
+      const spaceLen = 2.6;
+      points.push({ x: px + dx * spaceLen, y: py + dy * spaceLen });
+
+      return {
+        blockedByEarth: false,
+        points,
+        normals,
+        exitDir: { x: dx, y: dy },
+        exitAngleRad: Math.atan2(dy, dx)
+      };
+    }
+
+    /**
+     * Given the Real Sun's exact horizon-based position (sunX, sunY), scans for valid
+     * unblocked rays and uses binary search over apparent elevation angle `alpha`
+     * to find the exact Snell's-law ray from the observer that hits the Actual Sun.
+     */
+    function solveApparentSun(realSunDeg, shells) {
+      const realRad = realSunDeg * Math.PI / 180;
+      const sunX = view.sunDist * Math.cos(realRad);
+      const sunY = (R_EARTH + OBSERVER_HEIGHT) + view.sunDist * Math.sin(realRad);
+
+      // Helper: height of the ray in space when it reaches x = sunX
+      function getYAtSunX(ray) {
+        if (!ray || ray.blockedByEarth || ray.points.length < 2) return null;
+        const pExit = ray.points[ray.points.length - 2];
+        const dir = ray.exitDir;
+        if (dir.x <= 0.05) return null;
+        const t = (sunX - pExit.x) / dir.x;
+        if (t < 0) return null;
+        return pExit.y + dir.y * t;
+      }
+
+      // Minimum launch angle before hitting Earth surface (horizon tangent)
+      const grazingRad = -Math.acos(R_EARTH / (R_EARTH + OBSERVER_HEIGHT)) + 0.002;
+      const maxAlphaRad = 55 * Math.PI / 180;
+
+      // Scan in small steps to find the lowest unblocked ray and bracket sunY
+      const steps = 140;
+      let prevAlpha = null;
+      let firstValidRay = null;
+      let lo = null;
+      let hi = null;
+
+      for (let i = 0; i <= steps; i++) {
+        const alpha = grazingRad + (maxAlphaRad - grazingRad) * (i / steps);
+        const ray = traceRayFromObserver(alpha, shells);
+        const yHit = getYAtSunX(ray);
+        if (yHit === null) continue;
+
+        if (!firstValidRay) {
+          firstValidRay = ray;
+          // If even the lowest unblocked ray passes above the actual sun, Earth blocks it
+          if (yHit > sunY + 1e-4) {
+            return {
+              visible: false,
+              apparentDeg: null,
+              ray: firstValidRay,
+              sunWorld: { x: sunX, y: sunY }
+            };
+          }
+        }
+
+        if (yHit >= sunY) {
+          lo = prevAlpha !== null ? prevAlpha : alpha;
+          hi = alpha;
+          break;
+        }
+        prevAlpha = alpha;
+      }
+
+      if (lo === null || hi === null) {
+        return {
+          visible: false,
+          apparentDeg: null,
+          ray: firstValidRay,
+          sunWorld: { x: sunX, y: sunY }
+        };
+      }
+
+      // Refine exact apparent angle via binary search so the ray hits (sunX, sunY)
+      let bestRay = traceRayFromObserver(hi, shells);
+      for (let i = 0; i < 30; i++) {
+        const mid = (lo + hi) / 2;
+        const ray = traceRayFromObserver(mid, shells);
+        const yHit = getYAtSunX(ray);
+        if (yHit === null) {
+          lo = mid;
+          continue;
+        }
+        bestRay = ray;
+        if (yHit < sunY) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+
+      const apparentRad = (lo + hi) / 2;
+      return {
+        visible: true,
+        apparentDeg: apparentRad * 180 / Math.PI,
+        ray: bestRay,
+        sunWorld: { x: sunX, y: sunY }
+      };
+    }
+
+    // =========================================================================
+    //  Canvas Drawing Routines
+    // =========================================================================
+    function drawBackground() {
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, view.height);
+      bgGrad.addColorStop(0, '#020617');
+      bgGrad.addColorStop(1, '#0b1120');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, view.width, view.height);
+
+      // Stars
+      ctx.save();
+      for (const s of stars) {
+        ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha})`;
+        ctx.beginPath();
+        ctx.arc(s.x * view.width, s.y * view.height, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawAtmosphere(shells) {
+      if (!shells || shells.length === 0) return;
+
+      ctx.save();
+      // Draw from outermost shell to innermost shell so inner denser shells overlay outer ones
+      for (let i = shells.length - 1; i >= 0; i--) {
+        const shell = shells[i];
+        const rPx = shell.rOuter * view.scale;
+
+        // Denser (higher n) inner layers get deeper sky-blue opacity
+        const densityRatio = (shells.length === 1) ? 0.55 : (shells.length - i) / shells.length;
+        const alpha = 0.08 + densityRatio * 0.16;
+
+        ctx.beginPath();
+        ctx.arc(view.earthCenterX, view.earthCenterY, rPx, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(56, 189, 248, ${alpha.toFixed(3)})`;
+        ctx.fill();
+
+        // Crisp dashed/solid boundary ring between atmospheric layers
+        ctx.strokeStyle = `rgba(125, 211, 252, ${(0.22 + densityRatio * 0.25).toFixed(2)})`;
+        ctx.lineWidth = (i === shells.length - 1) ? 1.5 : 1.0;
+        ctx.setLineDash(i === shells.length - 1 ? [] : [4, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Label atmosphere on the left-top arc
+      const outerR = (R_EARTH + ATM_THICKNESS) * view.scale;
+      const labelAngle = -Math.PI * 0.62;
+      const lx = view.earthCenterX + outerR * Math.cos(labelAngle);
+      const ly = view.earthCenterY + outerR * Math.sin(labelAngle);
+
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = 'bold 12px Inter, Noto Sans TC, sans-serif';
+      ctx.textAlign = 'right';
+      const atmLabel = state.mode === 'single'
+        ? `大氣層（單一介質 n = ${state.maxN.toFixed(2)}）`
+        : `大氣層（${state.layers} 層，越近地面越稠密）`;
+      ctx.fillText(atmLabel, Math.max(185, lx + 95), Math.max(46, ly - 10));
+      ctx.restore();
+    }
+
+    function drawEarth() {
+      const rEarthPx = R_EARTH * view.scale;
+      ctx.save();
+
+      // Earth body gradient
+      const earthGrad = ctx.createRadialGradient(
+        view.earthCenterX - rEarthPx * 0.2,
+        view.earthCenterY - rEarthPx * 0.6,
+        rEarthPx * 0.1,
+        view.earthCenterX,
+        view.earthCenterY,
+        rEarthPx
+      );
+      earthGrad.addColorStop(0, '#1e3a5f');
+      earthGrad.addColorStop(0.55, '#0f2942');
+      earthGrad.addColorStop(1, '#081726');
+
+      ctx.beginPath();
+      ctx.arc(view.earthCenterX, view.earthCenterY, rEarthPx, 0, Math.PI * 2);
+      ctx.fillStyle = earthGrad;
+      ctx.fill();
+
+      // Earth surface crust rim
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // Subtle green land arc near observer
+      ctx.beginPath();
+      ctx.arc(view.earthCenterX, view.earthCenterY, rEarthPx - 1, -Math.PI * 0.65, -Math.PI * 0.35);
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // Earth label
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 13px Inter, Noto Sans TC, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('地球 (Earth)', view.earthCenterX, Math.min(view.height - 28, view.eyeY + 75));
+      ctx.restore();
+    }
+
+    function drawHorizonLine() {
+      if (!state.showHorizon) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([6, 6]);
+      ctx.moveTo(view.eyeX - 45, view.eyeY);
+      ctx.lineTo(view.width - 14, view.eyeY);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Horizon label
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px Inter, Noto Sans TC, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('地平線 (0° 基準)', view.width - 18, view.eyeY - 6);
+      ctx.restore();
+    }
+
+    function drawObserver() {
+      const groundY = view.earthCenterY - R_EARTH * view.scale;
+      const x = view.eyeX;
+      const eyeY = view.eyeY;
+      const headR = 5;
+
+      ctx.save();
+      ctx.strokeStyle = '#f8fafc';
+      ctx.fillStyle = '#f8fafc';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+
+      // Head
+      ctx.beginPath();
+      ctx.arc(x, eyeY, headR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Body & legs (scaled nicely to stand on Earth surface)
+      const bodyTop = eyeY + headR;
+      const hipY = Math.max(bodyTop + 6, groundY - 8);
+      ctx.beginPath();
+      ctx.moveTo(x, bodyTop);
+      ctx.lineTo(x, hipY);
+      // Legs
+      ctx.moveTo(x, hipY);
+      ctx.lineTo(x - 5, groundY);
+      ctx.moveTo(x, hipY);
+      ctx.lineTo(x + 5, groundY);
+      // Arms
+      ctx.moveTo(x - 6, bodyTop + 4);
+      ctx.lineTo(x + 6, bodyTop + 2);
+      ctx.stroke();
+
+      // Observer label
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 12px Inter, Noto Sans TC, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('觀察者', x - 12, eyeY + 4);
+      ctx.restore();
+    }
+
+    function drawNormals(normals) {
+      if (!normals || normals.length === 0) return;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.7)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([3, 3]);
+
+      const segLen = 28;
+      for (const n of normals) {
+        const pt = worldToCanvas(n.x, n.y);
+        // Normal vector in canvas coords (y is inverted)
+        const cnx = n.nx;
+        const cny = -n.ny;
+
+        ctx.beginPath();
+        ctx.moveTo(pt.x - cnx * segLen, pt.y - cny * segLen);
+        ctx.lineTo(pt.x + cnx * segLen, pt.y + cny * segLen);
+        ctx.stroke();
+
+        // Small dot at refraction point
+        ctx.fillStyle = '#34d399';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.setLineDash([]);
+
+      // Label the outermost normal
+      const outer = normals[normals.length - 1];
+      const opt = worldToCanvas(outer.x, outer.y);
+      ctx.fillStyle = '#6ee7b7';
+      ctx.font = '11px Inter, Noto Sans TC, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('法線', opt.x + outer.nx * (segLen + 14), opt.y - outer.ny * (segLen + 14));
+      ctx.restore();
+    }
+
+    function drawLightRay(ray, realSunPos) {
+      if (!ray || ray.points.length < 2) return;
+
+      ctx.save();
+      const canvasPts = [];
+      for (let i = 0; i < ray.points.length - 1; i++) {
+        canvasPts.push(worldToCanvas(ray.points[i].x, ray.points[i].y));
+      }
+      // End cleanly at the center of the drawn Real Sun
+      canvasPts.push({ x: realSunPos.x, y: realSunPos.y });
+
+      ctx.beginPath();
+      ctx.moveTo(canvasPts[0].x, canvasPts[0].y);
+      for (let i = 1; i < canvasPts.length; i++) {
+        ctx.lineTo(canvasPts[i].x, canvasPts[i].y);
+      }
+
+      // Glow effect
+      ctx.shadowColor = 'rgba(251, 191, 36, 0.85)';
+      ctx.shadowBlur = 10;
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.8;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Draw directional arrow on the outer space segment (Sun -> Atmosphere -> Eye)
+      if (canvasPts.length >= 2) {
+        const pFrom = canvasPts[canvasPts.length - 1];
+        const pTo = canvasPts[canvasPts.length - 2];
+        const midX = (pFrom.x + pTo.x) * 0.5;
+        const midY = (pFrom.y + pTo.y) * 0.5;
+        const angle = Math.atan2(pTo.y - pFrom.y, pTo.x - pFrom.x);
+        drawArrowHead(midX, midY, angle, '#fbbf24', 9);
+      }
+
+      ctx.restore();
+    }
+
+    function drawArrowHead(x, y, angle, color, size) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-size, -size * 0.55);
+      ctx.lineTo(-size * 0.7, 0);
+      ctx.lineTo(-size, size * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawVirtualSun(apparentDeg, realSunPos) {
+      const appRad = apparentDeg * Math.PI / 180;
+      // Place Virtual Sun at the same horizontal X as the Actual Sun along the observer's straight line of sight
+      const dxCanvas = Math.max(120, realSunPos.x - view.eyeX);
+      const vxCanvas = view.eyeX + dxCanvas;
+      const vyCanvas = view.eyeY - dxCanvas * Math.tan(appRad);
+      const vPos = { x: vxCanvas, y: vyCanvas };
+
+      // Dashed straight-line backward extension from observer's eye
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([8, 5]);
+      ctx.moveTo(view.eyeX, view.eyeY);
+      ctx.lineTo(vPos.x, vPos.y);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.95)';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Directional arrow along backward extension line (Eye -> Virtual Sun)
+      const midX = view.eyeX + (vPos.x - view.eyeX) * 0.52;
+      const midY = view.eyeY + (vPos.y - view.eyeY) * 0.52;
+      const extAngle = Math.atan2(vPos.y - view.eyeY, vPos.x - view.eyeX);
+      drawArrowHead(midX, midY, extAngle, '#38bdf8', 9);
+
+      // Label along the backward extension line
+      ctx.save();
+      ctx.translate(midX, midY);
+      ctx.rotate(extAngle);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = 'bold 11px Inter, Noto Sans TC, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('眼睛逆推視線（直線延伸）', 0, -10);
+      ctx.restore();
+
+      // Virtual Sun circle (translucent + dashed border)
+      const sunR = 19;
+      const glow = ctx.createRadialGradient(vPos.x, vPos.y, 4, vPos.x, vPos.y, sunR * 2.3);
+      glow.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+      glow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(vPos.x, vPos.y, sunR * 2.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(vPos.x, vPos.y, sunR, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.32)';
+      ctx.fill();
+      ctx.setLineDash([5, 3]);
+      ctx.strokeStyle = 'rgba(254, 249, 195, 0.98)';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Label
+      ctx.fillStyle = '#bae6fd';
+      ctx.font = 'bold 12px Inter, Noto Sans TC, sans-serif';
+      ctx.textAlign = 'center';
+      // Guard against clipping at the top edge of the canvas
+      const labelAboveY = vPos.y - sunR - 10;
+      if (labelAboveY < 22) {
+        ctx.textAlign = 'right';
+        ctx.fillText('看到的太陽 (虛像)', vPos.x - sunR - 8, Math.max(18, vPos.y + 4));
+      } else {
+        ctx.fillText('看到的太陽 (虛像)', vPos.x, labelAboveY);
+      }
+
+      // Vertical double-headed arrow connecting Actual Sun & Apparent Sun when elevated
+      if (state.mode !== 'none' && realSunPos && realSunPos.y - vPos.y > 16) {
+        const arrowX = Math.max(realSunPos.x, vPos.x) + 32;
+        const yTop = vPos.y;
+        const yBot = realSunPos.y;
+
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.9)';
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.95)';
+        ctx.lineWidth = 1.6;
+
+        // Horizontal guide ticks
+        ctx.beginPath();
+        ctx.setLineDash([3, 3]);
+        ctx.moveTo(vPos.x + sunR + 4, yTop);
+        ctx.lineTo(arrowX + 6, yTop);
+        ctx.moveTo(realSunPos.x + sunR + 4, yBot);
+        ctx.lineTo(arrowX + 6, yBot);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Vertical shaft
+        ctx.beginPath();
+        ctx.moveTo(arrowX, yTop + 4);
+        ctx.lineTo(arrowX, yBot - 4);
+        ctx.stroke();
+
+        // Top arrowhead
+        ctx.beginPath();
+        ctx.moveTo(arrowX, yTop);
+        ctx.lineTo(arrowX - 4, yTop + 7);
+        ctx.lineTo(arrowX + 4, yTop + 7);
+        ctx.closePath();
+        ctx.fill();
+
+        // Bottom arrowhead
+        ctx.beginPath();
+        ctx.moveTo(arrowX, yBot);
+        ctx.lineTo(arrowX - 4, yBot - 7);
+        ctx.lineTo(arrowX + 4, yBot - 7);
+        ctx.closePath();
+        ctx.fill();
+
+        // Label
+        ctx.font = 'bold 11px Inter, Noto Sans TC, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('視位置抬高', arrowX + 8, (yTop + yBot) / 2);
+      }
+
+      ctx.restore();
+    }
+
+    function drawRealSun(pos) {
+      const sunR = 19;
+      ctx.save();
+
+      // Outer warm glow
+      const glow = ctx.createRadialGradient(pos.x, pos.y, 4, pos.x, pos.y, sunR * 2.4);
+      glow.addColorStop(0, 'rgba(251, 146, 60, 0.85)');
+      glow.addColorStop(0.5, 'rgba(245, 158, 11, 0.3)');
+      glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, sunR * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Solid Sun disc
+      const discGrad = ctx.createRadialGradient(pos.x - 5, pos.y - 5, 2, pos.x, pos.y, sunR);
+      discGrad.addColorStop(0, '#fef08a');
+      discGrad.addColorStop(0.55, '#f59e0b');
+      discGrad.addColorStop(1, '#ea580c');
+      ctx.fillStyle = discGrad;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, sunR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle interactive ring when dragging
+      if (state.isDraggingSun) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, sunR + 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Label
+      ctx.fillStyle = '#fcd34d';
+      ctx.font = 'bold 12px Inter, Noto Sans TC, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('實際太陽', pos.x, pos.y + sunR + 18);
+      ctx.restore();
+    }
+
+    function drawBlockedIndicator(realSunPos) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([5, 5]);
+      ctx.moveTo(realSunPos.x, realSunPos.y);
+      ctx.lineTo(view.eyeX, view.eyeY);
+      ctx.strokeStyle = 'rgba(248, 113, 113, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const midX = (realSunPos.x + view.eyeX) * 0.5;
+      const midY = (realSunPos.y + view.eyeY) * 0.5;
+      ctx.fillStyle = '#fca5a5';
+      ctx.font = 'bold 12px Inter, Noto Sans TC, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('光線被地球遮擋（看不到太陽）', midX, midY - 10);
+      ctx.restore();
+    }
+
+    // =========================================================================
+    //  Main Render Loop & UI Sync
+    // =========================================================================
+    function render() {
+      const shells = buildAtmosphereShells();
+      const solution = solveApparentSun(state.realSunAngleDeg, shells);
+
+      // 1. Background & Stars
+      drawBackground();
+
+      // 2. Atmosphere Shells
+      drawAtmosphere(shells);
+
+      // 3. Earth & Horizon
+      drawEarth();
+      drawHorizonLine();
+
+      // 4. Observer
+      drawObserver();
+
+      // 5. Real Sun position (strictly locked to horizon-based angle: 0° = directly on horizon line)
+      const realSunPos = worldToCanvas(solution.sunWorld.x, solution.sunWorld.y);
+      view.lastRealSunPos = realSunPos;
+
+      // 6. Normal Lines & Light Ray
+      if (solution.visible) {
+        if (state.showNormals && shells.length > 0) {
+          drawNormals(solution.ray.normals);
+        }
+        drawLightRay(solution.ray, realSunPos);
+
+        // 7. Virtual Sun & Backward Extension Line
+        if (state.showVirtual) {
+          drawVirtualSun(solution.apparentDeg, realSunPos);
+        }
+      } else {
+        drawBlockedIndicator(realSunPos);
+      }
+
+      // 8. Draw Actual Sun on top so it's always clear and draggable
+      drawRealSun(realSunPos);
+
+      // 9. Update Readout Dashboard
+      updateReadoutUI(solution);
+    }
+
+    function updateReadoutUI(solution) {
+      const realEl = document.getElementById('readoutRealAngle');
+      const appEl = document.getElementById('readoutApparentAngle');
+      const deltaEl = document.getElementById('readoutDeltaAngle');
+      const msgEl = document.getElementById('readoutStatusMessage');
+      const badgeEl = document.getElementById('canvasStatusBadge');
+
+      const realVal = state.realSunAngleDeg;
+      realEl.textContent = `${realVal > 0 ? '+' : ''}${realVal.toFixed(1)}°`;
+
+      if (solution.visible) {
+        const appVal = solution.apparentDeg;
+        const deltaVal = Math.max(0, appVal - realVal);
+        appEl.textContent = `${appVal > 0 ? '+' : ''}${appVal.toFixed(1)}°`;
+        deltaEl.textContent = `+${deltaVal.toFixed(1)}°`;
+
+        if (realVal < 0 && appVal >= 0) {
+          msgEl.className = 'text-xs rounded-xl px-3 py-2 font-medium text-center border bg-amber-500/15 border-amber-500/40 text-amber-200';
+          msgEl.textContent = '✨ 夕陽奇景：太陽其實已經下山，但我們仍看到它浮在地平線上！';
+          badgeEl.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-500/20 border border-amber-400/50 text-amber-200 backdrop-blur">🌅 實際已下山，但虛像仍在上方</span>`;
+        } else if (state.mode === 'none') {
+          msgEl.className = 'text-xs rounded-xl px-3 py-2 font-medium text-center border bg-slate-800/80 border-slate-700 text-slate-300';
+          msgEl.textContent = '無大氣層折射：光走直線，看到的位置等於實際位置。';
+          badgeEl.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-800/80 border border-slate-600 text-slate-200 backdrop-blur">直線傳播（無折射）</span>`;
+        } else {
+          msgEl.className = 'text-xs rounded-xl px-3 py-2 font-medium text-center border bg-sky-500/15 border-sky-500/40 text-sky-200';
+          msgEl.textContent = `大氣折射使太陽虛像抬高了 ${deltaVal.toFixed(1)}°。`;
+          badgeEl.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-sky-500/20 border border-sky-400/50 text-sky-200 backdrop-blur">☀️ 虛像比實際太陽高 +${deltaVal.toFixed(1)}°</span>`;
+        }
+      } else {
+        appEl.textContent = '看不見';
+        deltaEl.textContent = '—';
+        msgEl.className = 'text-xs rounded-xl px-3 py-2 font-medium text-center border bg-rose-500/15 border-rose-500/40 text-rose-200';
+        msgEl.textContent = '🌑 太陽光已被地球擋住，觀察者看不到太陽。';
+        badgeEl.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-500/20 border border-rose-400/50 text-rose-200 backdrop-blur">🌑 太陽已被地球遮擋</span>`;
+      }
+    }
+
+    function syncControlPanelUI() {
+      const modeTag = document.getElementById('readoutModeTag');
+      const modeDesc = document.getElementById('modeDescription');
+      const layerSection = document.getElementById('layerControlSection');
+      const refractionSection = document.getElementById('refractionSection');
+      const layerLegend = document.getElementById('layerIndicesLegend');
+
+      // Mode buttons active styling
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        const isActive = btn.dataset.mode === state.mode;
+        btn.className = isActive
+          ? 'mode-btn py-2 px-1 rounded-lg text-xs font-bold bg-sky-500 text-slate-950 shadow-md shadow-sky-500/30 transition-all duration-150'
+          : 'mode-btn py-2 px-1 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-900 transition-all duration-150';
+      });
+
+      if (state.mode === 'none') {
+        modeTag.textContent = '沒有大氣層';
+        modeDesc.textContent = '基準對照組：假設地球沒有大氣層，太陽光沿直線傳播，太陽一落到地平線 (0°) 以下就立刻看不見。';
+        layerSection.classList.add('opacity-40', 'pointer-events-none');
+        refractionSection.classList.add('opacity-40', 'pointer-events-none');
+      } else if (state.mode === 'single') {
+        modeTag.textContent = '單一均勻介質';
+        modeDesc.textContent = '將整個大氣層簡化為單一折射率介質：光線只在進入大氣層外邊界時向法線偏折一次，之後沿直線進入眼睛。';
+        layerSection.classList.add('opacity-40', 'pointer-events-none');
+        refractionSection.classList.remove('opacity-40', 'pointer-events-none');
+      } else {
+        modeTag.textContent = `多層介質 (${state.layers} 層)`;
+        modeDesc.textContent = '將大氣層切分為多層同心圓殼層，越接近地面折射率越大，光線在每個界面連續向法線偏折，逼近真實的彎曲光路！';
+        layerSection.classList.remove('opacity-40', 'pointer-events-none');
+        refractionSection.classList.remove('opacity-40', 'pointer-events-none');
+      }
+
+      // Populate layer refractive indices badges
+      const shells = buildAtmosphereShells();
+      if (state.mode === 'multi') {
+        layerLegend.innerHTML = shells
+          .slice()
+          .reverse()
+          .map((s, idx) => `<span class="text-[10px] px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-sky-300">外${idx + 1}: n=${s.n.toFixed(2)}</span>`)
+          .join('');
+      } else if (state.mode === 'single') {
+        layerLegend.innerHTML = `<span class="text-[10px] px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-sky-300">單層大氣: n=${state.maxN.toFixed(2)}</span>`;
+      } else {
+        layerLegend.innerHTML = `<span class="text-[10px] px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-400">真空: n=1.00</span>`;
+      }
+
+      // Sync sliders text
+      document.getElementById('layerValue').textContent = `${state.layers} 層`;
+      document.getElementById('sunValue').textContent = `${state.realSunAngleDeg > 0 ? '+' : ''}${state.realSunAngleDeg.toFixed(1)}°`;
+      document.getElementById('refractionValue').textContent = state.maxN.toFixed(2);
+    }
+
+    // Global helper for preset buttons
+    window.setSunAngle = function(deg) {
+      state.realSunAngleDeg = deg;
+      document.getElementById('sunSlider').value = deg;
+      syncControlPanelUI();
+      render();
+    };
+
+    // =========================================================================
+    //  Event Listeners (Controls + Mouse/Touch Sun Dragging)
+    // =========================================================================
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.mode = btn.dataset.mode;
+        syncControlPanelUI();
+        render();
+      });
+    });
+
+    document.getElementById('layerSlider').addEventListener('input', (e) => {
+      state.layers = parseInt(e.target.value, 10);
+      syncControlPanelUI();
+      render();
+    });
+
+    document.getElementById('sunSlider').addEventListener('input', (e) => {
+      state.realSunAngleDeg = parseFloat(e.target.value);
+      syncControlPanelUI();
+      render();
+    });
+
+    document.getElementById('refractionSlider').addEventListener('input', (e) => {
+      state.maxN = parseFloat(e.target.value);
+      syncControlPanelUI();
+      render();
+    });
+
+    document.getElementById('chkHorizon').addEventListener('change', (e) => {
+      state.showHorizon = e.target.checked;
+      render();
+    });
+
+    document.getElementById('chkVirtual').addEventListener('change', (e) => {
+      state.showVirtual = e.target.checked;
+      render();
+    });
+
+    document.getElementById('chkNormals').addEventListener('change', (e) => {
+      state.showNormals = e.target.checked;
+      render();
+    });
+
+    // Pointer interaction for dragging the Real Sun directly on canvas
+    function getPointerPos(evt) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+      const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+      return {
+        x: clientX - rect.left,
+        y: clientY - rect.top
+      };
+    }
+
+    function updateSunFromPointer(pt) {
+      const dx = Math.max(40, pt.x - view.eyeX);
+      const dy = view.eyeY - pt.y; // positive = above horizon
+      let deg = Math.atan2(dy, dx) * 180 / Math.PI;
+      deg = Math.max(-15, Math.min(15, deg));
+      state.realSunAngleDeg = Math.round(deg * 5) / 5;
+      document.getElementById('sunSlider').value = state.realSunAngleDeg;
+      syncControlPanelUI();
+      render();
+    }
+
+    function onPointerDown(evt) {
+      const pt = getPointerPos(evt);
+      const distToSun = Math.hypot(pt.x - view.lastRealSunPos.x, pt.y - view.lastRealSunPos.y);
+      // Allow grabbing near the Real Sun or anywhere on the right half of canvas
+      if (distToSun <= 48 || pt.x > view.eyeX + 80) {
+        state.isDraggingSun = true;
+        updateSunFromPointer(pt);
+      }
+    }
+
+    function onPointerMove(evt) {
+      const pt = getPointerPos(evt);
+      if (state.isDraggingSun) {
+        if (evt.cancelable) evt.preventDefault();
+        updateSunFromPointer(pt);
+      } else {
+        const distToSun = Math.hypot(pt.x - view.lastRealSunPos.x, pt.y - view.lastRealSunPos.y);
+        canvas.style.cursor = distToSun <= 44 ? 'grab' : 'default';
+      }
+    }
+
+    function onPointerUp() {
+      if (state.isDraggingSun) {
+        state.isDraggingSun = false;
+        render();
+      }
+    }
+
+    canvas.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
+
+    canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+    window.addEventListener('touchmove', onPointerMove, { passive: false });
+    window.addEventListener('touchend', onPointerUp);
+
+    window.addEventListener('resize', () => {
+      updateViewGeometry();
+      render();
+    });
+
+    // =========================================================================
+    //  Initialization
+    // =========================================================================
+    window.onload = function () {
+      updateViewGeometry();
+      syncControlPanelUI();
+      render();
+    };
+  </script>
+</body>
+</html>
